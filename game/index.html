@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starward Cartographer — chart the seven wonders</title>
+<link rel="stylesheet" href="css/hud.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="view" width="1280" height="800"></canvas>
+
+  <header id="topbar">
+    <div id="title-block">
+      <div id="game-title">STARWARD CARTOGRAPHER</div>
+      <div id="objective">Chart the 7 Wonders · then reach the Beacon</div>
+    </div>
+    <div id="gauges">
+      <div class="gauge" id="gauge-fuel">
+        <span class="gauge-label">FUEL</span>
+        <span class="gauge-track"><span class="gauge-fill" id="fuel-fill"></span></span>
+        <span class="gauge-value" id="fuel-value">100</span>
+      </div>
+      <div class="gauge" id="gauge-hull">
+        <span class="gauge-label">HULL</span>
+        <span class="gauge-track"><span class="gauge-fill" id="hull-fill"></span></span>
+        <span class="gauge-value" id="hull-value">100</span>
+      </div>
+      <div class="gauge-chip" id="credits-chip">◈ <span id="credits-value">120</span> credits</div>
+      <div class="gauge-chip" id="data-chip">✦ <span id="data-value">0</span> survey data</div>
+      <div class="gauge-chip" id="wonders-chip">♜ <span id="wonders-value">0 / 7</span> wonders</div>
+    </div>
+  </header>
+
+  <aside id="log-panel">
+    <div id="log-heading">DISCOVERY LOG</div>
+    <ul id="log-list"></ul>
+    <div id="log-footer">Press <b>M</b> star chart · <b>E</b> scan · <b>F</b> dock</div>
+  </aside>
+
+  <div id="banner" class="hidden">
+    <div id="banner-kicker">WONDER CHARTED</div>
+    <div id="banner-title">The Glass Leviathan</div>
+    <div id="banner-sub">+40 survey data · logged to the atlas</div>
+  </div>
+
+  <div id="dock-panel" class="hidden">
+    <div id="dock-heading">DOCKED</div>
+    <div id="dock-place">Port Meridian</div>
+    <div id="dock-rows"></div>
+    <div id="dock-hint">1–5 buy · F undock</div>
+  </div>
+
+  <div id="help-bar">
+    <span><b>W</b> thrust</span><span><b>A/D</b> turn</span><span><b>S</b> brake</span>
+    <span><b>E</b> scan pulse</span><span><b>F</b> dock / land</span><span><b>M</b> star chart</span>
+    <span><b>Shift</b> boost</span>
+  </div>
+
+  <div id="overlay" class="hidden">
+    <div id="overlay-card">
+      <div id="overlay-title">STARWARD CARTOGRAPHER</div>
+      <p id="overlay-text"></p>
+      <button id="overlay-button">Begin the survey</button>
+    </div>
+  </div>
+</div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
