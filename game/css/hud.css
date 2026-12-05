@@ -1,0 +1,132 @@
+/* Starward Cartographer HUD: deep-space glass panels over the canvas. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: #04060f; height: 100%; overflow: hidden; }
+body {
+  font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  color: #dfe9ff;
+}
+#stage {
+  position: relative; width: 1280px; height: 800px; margin: 0 auto;
+  box-shadow: 0 0 90px rgba(64, 120, 255, .25), inset 0 0 0 1px rgba(140, 180, 255, .18);
+  background: #04060f;
+}
+#view { position: absolute; inset: 0; width: 1280px; height: 800px; display: block; }
+
+#topbar {
+  position: absolute; top: 0; left: 0; right: 0; height: 64px;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 18px;
+  background: linear-gradient(180deg, rgba(6, 12, 30, .92), rgba(6, 12, 30, .55) 78%, transparent);
+  pointer-events: none;
+}
+#game-title {
+  font-size: 21px; font-weight: 800; letter-spacing: 4px;
+  color: #f4f8ff; text-shadow: 0 0 18px rgba(110, 170, 255, .8);
+}
+#objective { font-size: 12.5px; letter-spacing: 1.6px; color: #9db8e8; margin-top: 2px; text-transform: uppercase; }
+
+#gauges { display: flex; align-items: center; gap: 14px; }
+.gauge { display: flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: 1.5px; color: #9db8e8; }
+.gauge-track {
+  width: 118px; height: 10px; border-radius: 5px;
+  background: rgba(120, 160, 255, .16);
+  box-shadow: inset 0 0 0 1px rgba(150, 190, 255, .35);
+  overflow: hidden;
+}
+.gauge-fill { display: block; height: 100%; width: 100%; border-radius: 5px; transition: width .25s; }
+#fuel-fill { background: linear-gradient(90deg, #ffb347, #ffd76e); box-shadow: 0 0 12px rgba(255, 190, 80, .9); }
+#hull-fill { background: linear-gradient(90deg, #3fd68f, #8ff5c0); box-shadow: 0 0 12px rgba(80, 255, 170, .8); }
+.gauge-value { font-size: 14px; font-weight: 700; color: #f4f8ff; min-width: 30px; }
+.gauge-chip {
+  font-size: 13px; font-weight: 600; color: #ffe9b0;
+  background: rgba(20, 32, 64, .72); border: 1px solid rgba(150, 190, 255, .3);
+  padding: 5px 11px; border-radius: 999px;
+}
+#data-chip { color: #bfe3ff; }
+#wonders-chip { color: #ffd2f2; }
+
+#log-panel {
+  position: absolute; top: 78px; right: 14px; width: 292px;
+  background: rgba(7, 13, 32, .78);
+  border: 1px solid rgba(140, 180, 255, .28);
+  border-radius: 14px; padding: 12px 14px 10px;
+  backdrop-filter: blur(3px);
+  pointer-events: none;
+}
+#log-heading { font-size: 11px; font-weight: 800; letter-spacing: 3px; color: #8fd0ff; margin-bottom: 8px; }
+#log-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
+#log-list li { font-size: 12.5px; line-height: 1.35; color: #c9dcff; }
+#log-list li b { color: #ffffff; }
+#log-list li .tag {
+  display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: 1px;
+  padding: 1px 6px; border-radius: 4px; margin-right: 6px; vertical-align: 1px;
+}
+.tag-wonder { background: #7a2d8f; color: #ffd2f2; }
+.tag-planet { background: #1d4e89; color: #bfe3ff; }
+.tag-station { background: #14635a; color: #a9f5e2; }
+.tag-hazard { background: #8f3a1d; color: #ffd9b0; }
+.tag-system { background: #33415e; color: #c9dcff; }
+#log-footer { margin-top: 10px; font-size: 11px; color: #7e97c4; border-top: 1px solid rgba(140,180,255,.18); padding-top: 8px; }
+#log-footer b { color: #dfe9ff; }
+
+#banner {
+  position: absolute; left: 50%; top: 118px; transform: translateX(-50%);
+  text-align: center; padding: 14px 42px 16px;
+  background: linear-gradient(180deg, rgba(58, 18, 84, .88), rgba(24, 10, 48, .82));
+  border: 1px solid rgba(255, 170, 240, .55); border-radius: 16px;
+  box-shadow: 0 0 44px rgba(200, 90, 255, .45);
+  pointer-events: none;
+}
+#banner-kicker { font-size: 11px; font-weight: 800; letter-spacing: 5px; color: #ffb8ef; }
+#banner-title { font-size: 30px; font-weight: 800; letter-spacing: 1px; color: #ffffff; margin: 3px 0; }
+#banner-sub { font-size: 13px; color: #e6c9ff; }
+.hidden { display: none !important; }
+
+#dock-panel {
+  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%);
+  width: 520px; padding: 16px 22px 12px;
+  background: rgba(7, 18, 38, .92);
+  border: 1px solid rgba(120, 220, 255, .45); border-radius: 16px;
+  box-shadow: 0 0 40px rgba(60, 180, 255, .35);
+}
+#dock-heading { font-size: 11px; font-weight: 800; letter-spacing: 4px; color: #8fe8ff; }
+#dock-place { font-size: 24px; font-weight: 800; color: #ffffff; margin: 2px 0 10px; }
+.dock-row {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-size: 14px; padding: 6px 2px; border-top: 1px solid rgba(140, 180, 255, .16);
+}
+.dock-row .what { color: #dfe9ff; }
+.dock-row .what small { display: block; font-size: 11.5px; color: #8ba6d6; }
+.dock-row .price { font-weight: 700; color: #ffe9b0; white-space: nowrap; }
+.dock-row.cannot .price { color: #ff9d9d; }
+#dock-hint { margin-top: 9px; font-size: 11.5px; color: #7e97c4; text-align: center; letter-spacing: 1px; }
+
+#help-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 38px;
+  display: flex; align-items: center; justify-content: center; gap: 26px;
+  font-size: 12px; color: #8ba6d6; letter-spacing: .6px;
+  background: linear-gradient(0deg, rgba(6, 12, 30, .92), transparent);
+  pointer-events: none;
+}
+#help-bar b {
+  color: #ffffff; background: rgba(120, 160, 255, .2);
+  border: 1px solid rgba(150, 190, 255, .4); border-bottom-width: 2px;
+  border-radius: 5px; padding: 1px 7px; margin-right: 5px; font-size: 11px;
+}
+
+#overlay {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(10, 18, 44, .55), rgba(3, 5, 14, .92));
+}
+#overlay-card { text-align: center; max-width: 640px; padding: 40px 48px; }
+#overlay-title {
+  font-size: 44px; font-weight: 900; letter-spacing: 6px; color: #ffffff;
+  text-shadow: 0 0 34px rgba(110, 170, 255, .9);
+}
+#overlay-text { font-size: 16px; line-height: 1.65; color: #c9dcff; margin: 18px 0 26px; }
+#overlay-button {
+  font-size: 16px; font-weight: 800; letter-spacing: 2px; color: #08122b;
+  background: linear-gradient(180deg, #ffd76e, #ffb347); border: none; border-radius: 999px;
+  padding: 13px 38px; cursor: pointer; box-shadow: 0 0 30px rgba(255, 190, 80, .55);
+}
+#overlay-button:hover { filter: brightness(1.08); }
