@@ -19,8 +19,11 @@ pushed out toward the rim, and the Beacon beyond them.
 - **Dock** with F at stations to sell survey data, refuel, repair, and fit long-haul
   tanks, a deep scanner, or an ion engine. Land on planets for surface surveys.
 - **Plan the route**: the star chart (M) shows explored systems lit, the rim dark, a gold
-  fuel-range ring around your ship, and the dashed way home. Asteroid fields chew the hull
-  at speed; nebulae drag and halve scanner reach.
+  fuel-range ring around your ship, the journey you have flown drawn through every charted
+  wonder, a dashed spur to the next wonder with its distance, and the dashed way home.
+  A pocket local chart in the corner keeps nearby planets, stations, wonders, scanner
+  reach, velocity and the nearest port in sight while you fly. Asteroid fields chew the
+  hull at speed; nebulae drag and halve scanner reach.
 - **Win** by charting all seven wonders and reaching the Beacon. Lose by stranding with dry
   tanks far from port, or by breaking the hull on the rocks.
 
@@ -33,7 +36,7 @@ no network. The same seed always charts the same galaxy (`?seed=` in the URL).
 - `game/js/main.js` — game loop, scanning, docking, survey economy
 - `game/js/world.js` — seeded galaxy generation
 - `game/js/ship.js` — flight physics, fuel, upgrades
-- `game/js/render.js` — starfield, planets, ship, star chart
+- `game/js/render.js` — starfield, planets, ship, local chart, star chart
 - `game/js/ui.js` — gauges, discovery log, banner, dock panel
 - `game/js/audio.js` — WebAudio synth
 - `game/js/names.js` — procedural names
