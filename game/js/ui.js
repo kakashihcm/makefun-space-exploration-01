@@ -3,7 +3,7 @@
 
 const el = (id) => document.getElementById(id);
 
-export function refreshGauges(ship, wondersCharted) {
+export function refreshGauges(ship, wondersCharted, systemsKnown, systemsTotal) {
   el('fuel-fill').style.width = Math.max(0, (ship.fuel / ship.fuelMax) * 100) + '%';
   el('fuel-value').textContent = Math.ceil(ship.fuel);
   el('hull-fill').style.width = Math.max(0, (ship.hull / ship.hullMax) * 100) + '%';
@@ -12,6 +12,12 @@ export function refreshGauges(ship, wondersCharted) {
   el('data-value').textContent = Math.floor(ship.data);
   el('wonders-value').textContent = wondersCharted + ' / 7';
   el('gauge-fuel').style.color = ship.fuel < 22 ? '#ff9d9d' : '';
+  // The objective line carries the survey's progress, so the goal is never out of sight.
+  el('objective').textContent = wondersCharted === 0
+    ? 'Chart the 7 Wonders · then reach the Beacon'
+    : wondersCharted + '/7 wonders · ' + systemsKnown + '/' + systemsTotal +
+      ' systems · reach the Beacon';
+  el('log-count').textContent = systemsKnown + '/' + systemsTotal + ' systems';
 }
 
 const TAG_LABELS = {
@@ -54,7 +60,7 @@ export function showDock(placeName, rows) {
   holder.innerHTML = '';
   rows.forEach((row, index) => {
     const div = document.createElement('div');
-    div.className = 'dock-row' + (row.affordable ? '' : ' cannot');
+    div.className = 'dock-row' + (row.fitted ? ' fitted' : row.affordable ? '' : ' cannot');
     const what = document.createElement('span');
     what.className = 'what';
     what.textContent = (index + 1) + '. ' + row.name;

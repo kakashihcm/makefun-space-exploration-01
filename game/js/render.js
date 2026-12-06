@@ -11,12 +11,13 @@ export const VIEW_H = 800;
 const starLayers = [0.12, 0.3, 0.55].map((parallax, layer) => {
   const rng = makeRng(9000 + layer * 7717);
   const stars = [];
-  for (let i = 0; i < 260; i++) {
+  for (let i = 0; i < 360; i++) {
     stars.push({
       x: rng() * 2400 - 1200, y: rng() * 1600 - 800,
-      r: 0.6 + rng() * (layer + 1) * 0.8,
+      r: 0.6 + rng() * (layer + 1) * 0.85,
       tw: rng() * Math.PI * 2,
       warm: rng() < 0.22,
+      sparkle: layer === 2 && rng() < 0.07,
     });
   }
   return { parallax, stars };
@@ -34,6 +35,20 @@ export function drawStarfield(ctx, camera, time) {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
 
+  // A faint galactic band drifting behind everything, so empty space still reads as a place.
+  ctx.save();
+  ctx.translate(VIEW_W / 2 - camera.x * 0.05, VIEW_H / 2 - camera.y * 0.05);
+  ctx.rotate(-0.42);
+  const band = ctx.createLinearGradient(0, -330, 0, 330);
+  band.addColorStop(0, 'transparent');
+  band.addColorStop(0.38, 'rgba(96, 140, 230, 0.07)');
+  band.addColorStop(0.5, 'rgba(170, 190, 255, 0.13)');
+  band.addColorStop(0.62, 'rgba(150, 110, 220, 0.07)');
+  band.addColorStop(1, 'transparent');
+  ctx.fillStyle = band;
+  ctx.fillRect(-1100, -330, 2200, 660);
+  ctx.restore();
+
   for (const layer of starLayers) {
     for (const star of layer.stars) {
       const x = wrap(star.x - camera.x * layer.parallax, 2400) - 560;
@@ -44,6 +59,15 @@ export function drawStarfield(ctx, camera, time) {
       ctx.beginPath();
       ctx.arc(x, y, star.r, 0, Math.PI * 2);
       ctx.fill();
+      if (star.sparkle) {
+        ctx.strokeStyle = star.warm ? 'rgba(255, 227, 179, 0.55)' : 'rgba(207, 226, 255, 0.55)';
+        ctx.lineWidth = 1;
+        const arm = 5 + star.r * 3;
+        ctx.beginPath();
+        ctx.moveTo(x - arm, y); ctx.lineTo(x + arm, y);
+        ctx.moveTo(x, y - arm); ctx.lineTo(x, y + arm);
+        ctx.stroke();
+      }
     }
   }
   ctx.globalAlpha = 1;
@@ -295,19 +319,31 @@ function drawBeacon(ctx, body, x, y, time) {
   ctx.restore();
 }
 
-function drawBodyLabel(ctx, body, x, y) {
-  const label = body.kind === 'planet'
+function bodyLabelText(body) {
+  return body.kind === 'planet'
     ? body.name + ' · ' + PLANET_TYPES[body.type].label
     : body.name;
-  ctx.font = '600 13px "Segoe UI", Arial, sans-serif';
+}
+
+function drawBodyLabel(ctx, body, x, y, label, w) {
+  ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = 'center';
-  const w = ctx.measureText(label).width + 18;
-  ctx.fillStyle = 'rgba(6, 12, 30, 0.72)';
+  ctx.fillStyle = 'rgba(6, 12, 30, 0.74)';
   ctx.beginPath();
   ctx.roundRect(x - w / 2, y + body.radius + 12, w, 22, 11);
   ctx.fill();
   ctx.fillStyle = body.kind === 'wonder' ? '#ffd2f2' : '#dfe9ff';
   ctx.fillText(label, x, y + body.radius + 27);
+}
+
+// A label must never slide under the HUD panels, off the frame, or collide with a
+// nearer label: the nearest places keep their names, the rest are read on the chart.
+function labelSpotFree(x, y, w, placed) {
+  if (y < 84 || y > 744) return false;                    // top bar / help bar
+  if (x - w / 2 < 6 || x + w / 2 > VIEW_W - 6) return false;
+  if (x > 940 && y < 536) return false;                   // discovery log panel
+  if (x < 248 && y > 566) return false;                   // local chart panel
+  return placed.every((p) => Math.abs(p.x - x) > 148 || Math.abs(p.y - y) > 27);
 }
 
 export function drawBodies(ctx, world, camera, time, ship) {
@@ -329,6 +365,7 @@ export function drawBodies(ctx, world, camera, time, ship) {
     ctx.fill();
   }
 
+  const labelQueue = [];
   for (const body of world.bodies) {
     const x = body.x - camera.x + VIEW_W / 2;
     const y = body.y - camera.y + VIEW_H / 2;
@@ -338,8 +375,19 @@ export function drawBodies(ctx, world, camera, time, ship) {
     else if (body.kind === 'station') drawStation(ctx, body, x, y, time);
     else if (body.kind === 'wonder') drawWonder(ctx, body, x, y, time);
     else if (body.kind === 'beacon') drawBeacon(ctx, body, x, y, time);
-    const near = Math.hypot(body.x - ship.x, body.y - ship.y) < 900;
-    if (body.charted || near) drawBodyLabel(ctx, body, x, y);
+    const dist = Math.hypot(body.x - ship.x, body.y - ship.y);
+    if (body.charted || dist < 900) labelQueue.push({ body, x, y, dist });
+  }
+  labelQueue.sort((a, b) => a.dist - b.dist);
+  const placed = [];
+  ctx.font = '700 13px "Segoe UI", Arial, sans-serif';
+  for (const item of labelQueue) {
+    const label = bodyLabelText(item.body);
+    const w = ctx.measureText(label).width + 18;
+    const labelY = item.y + item.body.radius + 23;
+    if (!labelSpotFree(item.x, labelY, w, placed)) continue;
+    placed.push({ x: item.x, y: labelY });
+    drawBodyLabel(ctx, item.body, item.x, item.y, label, w);
   }
 }
 
@@ -353,7 +401,7 @@ export function drawShip(ctx, ship, camera, time) {
       ? `rgba(140, 220, 255, ${alpha * 0.85})`
       : `rgba(255, 176, 84, ${alpha * 0.8})`;
     ctx.beginPath();
-    ctx.arc(x, y, 2 + alpha * (p.boost ? 6 : 4), 0, Math.PI * 2);
+    ctx.arc(x, y, 2.4 + alpha * (p.boost ? 7.5 : 5), 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -362,6 +410,7 @@ export function drawShip(ctx, ship, camera, time) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(ship.angle);
+  ctx.scale(1.32, 1.32);
 
   if (ship.thrusting) {
     const flame = (ship.boosting ? 44 : 28) + Math.sin(time * 42) * 6;
@@ -443,15 +492,32 @@ export function drawScanPulse(ctx, pulse, camera) {
   const x = pulse.x - camera.x + VIEW_W / 2;
   const y = pulse.y - camera.y + VIEW_H / 2;
   const t = pulse.age / pulse.duration;
+  const radius = pulse.range * t;
+  // A faint wash inside the ring, so the scanned disc itself reads at a glance.
+  ctx.fillStyle = `rgba(110, 220, 255, ${0.07 * (1 - t)})`;
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
   ctx.strokeStyle = `rgba(120, 230, 255, ${0.85 * (1 - t)})`;
   ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(x, y, pulse.range * t, 0, Math.PI * 2);
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = `rgba(120, 230, 255, ${0.4 * (1 - t)})`;
   ctx.lineWidth = 10;
   ctx.beginPath();
-  ctx.arc(x, y, pulse.range * t * 0.92, 0, Math.PI * 2);
+  ctx.arc(x, y, radius * 0.92, 0, Math.PI * 2);
+  ctx.stroke();
+  // Compass ticks riding the ring, like a surveyor's protractor.
+  ctx.strokeStyle = `rgba(190, 240, 255, ${0.75 * (1 - t)})`;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const inner = radius - (i % 6 === 0 ? 18 : 9);
+    ctx.moveTo(x + Math.cos(a) * inner, y + Math.sin(a) * inner);
+    ctx.lineTo(x + Math.cos(a) * radius, y + Math.sin(a) * radius);
+  }
   ctx.stroke();
 }
 
@@ -473,8 +539,12 @@ export function drawEdgeMarkers(ctx, world, ship, camera) {
     const dist = Math.hypot(dx, dy);
     if (dist < 620) continue;
     const angle = Math.atan2(dy, dx);
-    const ex = VIEW_W / 2 + Math.cos(angle) * (VIEW_W / 2 - 64);
-    const ey = VIEW_H / 2 + Math.sin(angle) * (VIEW_H / 2 - 84);
+    let ex = VIEW_W / 2 + Math.cos(angle) * (VIEW_W / 2 - 64);
+    let ey = VIEW_H / 2 + Math.sin(angle) * (VIEW_H / 2 - 84);
+    // Keep the compass clear of the log panel (top right) and local chart (bottom left).
+    if (ex > 916 && ey < 540) ex = 916;
+    if (ex < 264 && ey > 560) ex = 264;
+    ey = Math.max(96, Math.min(716, ey));
     ctx.save();
     ctx.translate(ex, ey);
     ctx.rotate(angle);
@@ -487,16 +557,134 @@ export function drawEdgeMarkers(ctx, world, ship, camera) {
     ctx.closePath();
     ctx.fill();
     ctx.restore();
-    ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+    // Name and distance on a dark pill, above the arrow near the bottom edge so it
+    // never sits on a planet label or the help bar.
+    const markerLabel = target.name + ' · ' + Math.round(dist);
+    ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+    const labelW = ctx.measureText(markerLabel).width + 14;
+    const labelY = ey > 648 ? ey - 30 : ey + 16;
+    ctx.fillStyle = 'rgba(6, 12, 30, 0.74)';
+    ctx.beginPath();
+    ctx.roundRect(ex - labelW / 2, labelY, labelW, 19, 9);
+    ctx.fill();
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(223, 233, 255, 0.9)';
-    ctx.fillText(target.name + ' · ' + Math.round(dist), ex, ey + 26);
+    ctx.fillStyle = target.kind === 'wonder' ? '#ffd2f2' : '#c9f5d8';
+    ctx.fillText(markerLabel, ex, labelY + 13.5);
   }
+}
+
+// The local chart: a surveyor's pocket map in the corner — nearby planets, stations and
+// wonders around the ship, the scanner's reach, and the nearest port for the way home.
+export function drawLocalChart(ctx, world, ship) {
+  const panelX = 14, panelY = 588, panelW = 208, panelH = 162;
+  const cx = panelX + panelW / 2, cy = panelY + 86;
+  const range = 2600;
+  const scale = 62 / range;
+  const px = (wx) => cx + (wx - ship.x) * scale;
+  const py = (wy) => cy + (wy - ship.y) * scale;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 13, 32, 0.78)';
+  ctx.strokeStyle = 'rgba(140, 180, 255, 0.28)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(panelX, panelY, panelW, panelH, 14);
+  ctx.fill();
+  ctx.stroke();
+  ctx.clip();
+
+  ctx.strokeStyle = 'rgba(120, 170, 255, 0.18)';
+  for (const ringR of [900, 1800, 2600]) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR * scale, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  // Scanner reach, dashed cyan.
+  ctx.strokeStyle = 'rgba(120, 230, 255, 0.55)';
+  ctx.setLineDash([4, 5]);
+  ctx.beginPath();
+  ctx.arc(cx, cy, ship.scannerRange * scale, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (const system of world.systems) {
+    if (!system.known) continue;
+    const x = px(system.x), y = py(system.y);
+    if (x < panelX || x > panelX + panelW || y < panelY || y > panelY + panelH) continue;
+    ctx.fillStyle = 'rgba(255, 233, 168, 0.75)';
+    ctx.beginPath();
+    ctx.arc(x, y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  let nearestPort = null;
+  let nearestPortDist = Infinity;
+  for (const body of world.bodies) {
+    const dist = Math.hypot(body.x - ship.x, body.y - ship.y);
+    if (body.kind === 'station' && body.charted && dist < nearestPortDist) {
+      nearestPort = body;
+      nearestPortDist = dist;
+    }
+    if (dist > range) continue;
+    const x = px(body.x), y = py(body.y);
+    if (body.kind === 'planet') {
+      const hue = PLANET_TYPES[body.type].hue;
+      ctx.fillStyle = body.charted
+        ? `hsl(${hue}, 80%, 68%)`
+        : `hsla(${hue}, 60%, 60%, 0.35)`;
+      ctx.beginPath();
+      ctx.arc(x, y, body.type === 'gas' ? 4 : 3, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (body.kind === 'station') {
+      ctx.fillStyle = body.charted ? '#7dffb0' : 'rgba(125, 255, 176, 0.35)';
+      ctx.fillRect(x - 3, y - 3, 6, 6);
+    } else if (body.kind === 'wonder' || body.kind === 'beacon') {
+      ctx.fillStyle = body.kind === 'beacon' ? '#ffe9a8' : '#ffb8ef';
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rr = i % 2 === 0 ? 6 : 2.4;
+        if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+        else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Ship arrow at the centre, pointing where the nose points.
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(ship.angle);
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(8, 0);
+  ctx.lineTo(-6, -4.5);
+  ctx.lineTo(-3.5, 0);
+  ctx.lineTo(-6, 4.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+  ctx.restore();
+
+  ctx.font = '800 10.5px "Segoe UI", Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8fd0ff';
+  ctx.fillText('LOCAL CHART', panelX + 12, panelY + 20);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#c9dcff';
+  ctx.fillText('VEL ' + Math.round(Math.hypot(ship.vx, ship.vy)), panelX + panelW - 12, panelY + 20);
+  ctx.textAlign = 'left';
+  ctx.font = '600 10.5px "Segoe UI", Arial, sans-serif';
+  ctx.fillStyle = '#8ba6d6';
+  const portLine = nearestPort
+    ? 'nearest port ' + nearestPort.name + ' · ' + Math.round(nearestPortDist)
+    : 'no charted port in reach';
+  ctx.fillText(portLine, panelX + 12, panelY + panelH - 10);
 }
 
 // The star chart: explored systems lit, the rim dark, a fuel-range ring around the ship.
 export function drawStarChart(ctx, world, ship, time) {
-  ctx.fillStyle = 'rgba(3, 6, 18, 0.94)';
+  ctx.fillStyle = 'rgba(3, 6, 18, 0.97)';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
   const scale = 340 / (WORLD_RADIUS + 900);
   const cx = VIEW_W / 2 - 90;
@@ -514,15 +702,26 @@ export function drawStarChart(ctx, world, ship, time) {
 
   for (const hazard of world.hazards) {
     ctx.fillStyle = hazard.kind === 'nebula'
-      ? `hsla(${hazard.hue}, 85%, 62%, 0.13)`
-      : 'rgba(214, 164, 110, 0.16)';
+      ? `hsla(${hazard.hue}, 85%, 62%, 0.08)`
+      : 'rgba(214, 164, 110, 0.10)';
     ctx.beginPath();
-    ctx.arc(px(hazard.x), py(hazard.y), hazard.radius * scale, 0, Math.PI * 2);
+    ctx.arc(px(hazard.x), py(hazard.y), hazard.radius * scale * 0.85, 0, Math.PI * 2);
     ctx.fill();
   }
 
+  // The journey so far: home, then every charted wonder in atlas order, then the ship.
+  const chartedWonders = world.wonders.filter((w) => w.charted);
+  if (chartedWonders.length > 0) {
+    ctx.strokeStyle = 'rgba(255, 215, 110, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(px(0), py(0));
+    for (const wonder of chartedWonders) ctx.lineTo(px(wonder.x), py(wonder.y));
+    ctx.lineTo(px(ship.x), py(ship.y));
+    ctx.stroke();
+  }
   // Route line home, so the way back is always readable.
-  ctx.strokeStyle = 'rgba(255, 215, 110, 0.5)';
+  ctx.strokeStyle = 'rgba(255, 215, 110, 0.4)';
   ctx.setLineDash([6, 7]);
   ctx.lineWidth = 1.6;
   ctx.beginPath();
@@ -531,6 +730,30 @@ export function drawStarChart(ctx, world, ship, time) {
   ctx.stroke();
   ctx.setLineDash([]);
 
+  // A dashed spur to the nearest uncharted wonder: the next decision, drawn.
+  let nextWonder = null;
+  let nextWonderDist = Infinity;
+  for (const wonder of world.wonders) {
+    if (wonder.charted) continue;
+    const d = Math.hypot(wonder.x - ship.x, wonder.y - ship.y);
+    if (d < nextWonderDist) { nextWonder = wonder; nextWonderDist = d; }
+  }
+  if (nextWonder) {
+    ctx.strokeStyle = 'rgba(255, 184, 239, 0.8)';
+    ctx.setLineDash([3, 6]);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(px(ship.x), py(ship.y));
+    ctx.lineTo(px(nextWonder.x), py(nextWonder.y));
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = 'rgba(255, 184, 239, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.arc(px(nextWonder.x), py(nextWonder.y), 13, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
   // Fuel range ring: how far the tanks can still take you.
   ctx.strokeStyle = 'rgba(255, 179, 71, 0.75)';
   ctx.lineWidth = 2;
@@ -538,24 +761,36 @@ export function drawStarChart(ctx, world, ship, time) {
   ctx.arc(px(ship.x), py(ship.y), fuelRange(ship) * scale, 0, Math.PI * 2);
   ctx.stroke();
 
+  // Known systems lit with names — nearest names first, so labels never pile up.
+  const knownSystems = world.systems
+    .filter((s) => s.known)
+    .sort((a, b) =>
+      Math.hypot(a.x - ship.x, a.y - ship.y) - Math.hypot(b.x - ship.x, b.y - ship.y));
+  const chartLabels = chartedWonders.map((w) => ({ x: px(w.x) + 12, y: py(w.y) + 4 }));
   for (const system of world.systems) {
+    if (system.known) continue;
+    ctx.fillStyle = 'rgba(150, 180, 230, 0.4)';
+    ctx.beginPath();
+    ctx.arc(px(system.x), py(system.y), 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (const system of knownSystems) {
     const x = px(system.x);
     const y = py(system.y);
-    if (system.known) {
-      ctx.fillStyle = '#ffe9a8';
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(223, 233, 255, 0.92)';
-      ctx.fillText(system.name, x + 8, y + 4);
-    } else {
-      ctx.fillStyle = 'rgba(150, 180, 230, 0.4)';
-      ctx.beginPath();
-      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    ctx.fillStyle = '#ffe9a8';
+    ctx.beginPath();
+    ctx.arc(x, y, 4, 0, Math.PI * 2);
+    ctx.fill();
+    const labelX = x + 8, labelY = y + 4;
+    const collides = chartLabels.some(
+      (p) => Math.abs(p.x - labelX) < 74 && Math.abs(p.y - labelY) < 15,
+    );
+    if (collides || labelX > 940) continue;
+    chartLabels.push({ x: labelX, y: labelY });
+    ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(223, 233, 255, 0.92)';
+    ctx.fillText(system.name, labelX, labelY);
   }
 
   for (const body of world.bodies) {
@@ -619,7 +854,36 @@ export function drawStarChart(ctx, world, ship, time) {
   const charted = world.systems.filter((s) => s.known).length;
   ctx.fillText(
     'Systems charted ' + charted + ' / ' + world.systems.length +
-    ' · Wonders ' + world.wonders.filter((w) => w.charted).length + ' / 7',
+    ' · Wonders ' + chartedWonders.length + ' / 7',
     36, 152,
   );
+  if (nextWonder) {
+    const reach = fuelRange(ship);
+    ctx.fillStyle = nextWonderDist <= reach ? '#a9f5c8' : '#ffb8ef';
+    ctx.fillText(
+      'Next wonder: ' + nextWonder.name + ' · ' + Math.round(nextWonderDist) + ' units' +
+      (nextWonderDist <= reach
+        ? ' — inside the gold ring'
+        : ' — past the gold ring, dock and refuel first'),
+      36, 174,
+    );
+  }
+
+  // Legend, bottom left: every mark on the chart, named.
+  const legend = [
+    ['#ffe9a8', 'known system'],
+    ['#7dffb0', 'station — fuel, repairs, upgrades'],
+    ['#ffb8ef', 'wonder charted · ring = next wonder'],
+    ['rgba(255, 179, 71, 0.9)', 'gold ring — as far as the tanks reach'],
+  ];
+  ctx.font = '600 12px "Segoe UI", Arial, sans-serif';
+  legend.forEach(([color, text], i) => {
+    const ly = 688 + i * 19;
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(44, ly - 4, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(201, 220, 255, 0.92)';
+    ctx.fillText(text, 58, ly);
+  });
 }

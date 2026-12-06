@@ -6,7 +6,7 @@ import { generateGalaxy, nearestBody, hazardAt, PLANET_TYPES } from './world.js'
 import { makeShip, updateShip, shipSpeed, UPGRADES, applyUpgrade } from './ship.js';
 import {
   VIEW_W, VIEW_H, drawStarfield, drawHazards, drawBodies,
-  drawShip, drawScanPulse, drawEdgeMarkers, drawStarChart,
+  drawShip, drawScanPulse, drawEdgeMarkers, drawLocalChart, drawStarChart,
 } from './render.js';
 import {
   refreshGauges, addLogEntry, showBanner, hideBanner,
@@ -37,6 +37,14 @@ let started = false;
 
 function wondersCharted() {
   return world.wonders.filter((w) => w.charted).length;
+}
+
+function systemsKnown() {
+  return world.systems.filter((s) => s.known).length;
+}
+
+function refreshHud() {
+  refreshGauges(ship, wondersCharted(), systemsKnown(), world.systems.length);
 }
 
 function chartBody(body, viaScan) {
@@ -71,7 +79,7 @@ function chartBody(body, viaScan) {
   } else if (body.kind === 'beacon') {
     addLogEntry('beacon', 'The Beacon', 'the survey ends where the light begins');
   }
-  refreshGauges(ship, wondersCharted());
+  refreshHud();
   return true;
 }
 
@@ -120,6 +128,21 @@ function dockRows() {
         cost: missing,
       };
     }
+    // A fitted upgrade stays fitted: the row says so instead of selling it twice.
+    const fitted =
+      (upgrade.id === 'tank' && ship.fuelMax > 100) ||
+      (upgrade.id === 'scanner' && ship.scannerRange > 1150) ||
+      (upgrade.id === 'engine' && ship.engineLevel > 1);
+    if (fitted) {
+      return {
+        ...upgrade,
+        detail: 'fitted · ' + upgrade.detail,
+        priceLabel: '✓ fitted',
+        affordable: false,
+        fitted: true,
+        cost: 0,
+      };
+    }
     return {
       ...upgrade,
       priceLabel: upgrade.price + ' ◈',
@@ -143,7 +166,7 @@ function openDock(body) {
   }
   playDockClunk();
   showDock(body.name, dockRows());
-  refreshGauges(ship, wondersCharted());
+  refreshHud();
 }
 
 function closeDock() {
@@ -162,7 +185,7 @@ function buyUpgrade(index) {
   addLogEntry('station', dockedAt.name, row.name + ' fitted for ' + row.cost + ' credits');
   playDiscoveryChime(false);
   showDock(dockedAt.name, dockRows());
-  refreshGauges(ship, wondersCharted());
+  refreshHud();
 }
 
 function tryDock() {
@@ -182,7 +205,7 @@ function tryDock() {
     ship.data += 6;
     addLogEntry('planet', body.name, 'surface survey complete · +6 data');
     playDockClunk();
-    refreshGauges(ship, wondersCharted());
+    refreshHud();
   }
 }
 
@@ -253,7 +276,7 @@ function update(dt) {
       chartBody(body, false);
     }
   }
-  refreshGauges(ship, wondersCharted());
+  refreshHud();
   checkEndConditions();
 }
 
@@ -266,6 +289,7 @@ function draw(time) {
   drawShip(ctx, ship, camera, time);
   if (mode === 'flight') drawEdgeMarkers(ctx, world, ship, camera);
   if (mode === 'chart') drawStarChart(ctx, world, ship, time);
+  else drawLocalChart(ctx, world, ship);
 }
 
 let lastFrame = performance.now();
@@ -304,76 +328,133 @@ window.addEventListener('keyup', (event) => {
 });
 
 // Screenshot scenes: deterministic staged moments of real gameplay for the dossier.
-// ?shot=cover|chart|wonder|dock&seed=7 — the same code paths a player reaches.
+// ?shot=cover|chart|wonder|dock&seed=7 — mid-survey states a player actually reaches:
+// wonders already charted, a full discovery log, credits and data on the gauges.
+function chartAround(radius) {
+  // Chart the neighbourhood far-to-near, so the log's newest entries are the closest finds.
+  const near = world.bodies
+    .filter((b) => b.kind !== 'wonder' && b.kind !== 'beacon')
+    .map((b) => ({ b, d: Math.hypot(b.x - ship.x, b.y - ship.y) }))
+    .filter((e) => e.d < radius)
+    .sort((a, b2) => b2.d - a.d);
+  for (const e of near) chartBody(e.b, true);
+}
+
+function knowAround(radius) {
+  for (const system of world.systems) {
+    if (Math.hypot(system.x - ship.x, system.y - ship.y) < radius) system.known = true;
+  }
+}
+
+function knowCorridor(width) {
+  // Systems along the route flown from home: the chart remembers the way out.
+  const len = Math.hypot(ship.x, ship.y) || 1;
+  for (const system of world.systems) {
+    const t = Math.max(0, Math.min(1, (system.x * ship.x + system.y * ship.y) / (len * len)));
+    const dx = system.x - ship.x * t;
+    const dy = system.y - ship.y * t;
+    if (Math.hypot(dx, dy) < width) system.known = true;
+  }
+}
+
+function setShip(x, y, angle, speed, boosting) {
+  ship.x = x;
+  ship.y = y;
+  ship.angle = angle;
+  ship.vx = Math.cos(angle) * speed;
+  ship.vy = Math.sin(angle) * speed;
+  keys.thrust = speed > 0;
+  keys.boost = boosting;
+  ship.thrusting = speed > 0;
+  ship.boosting = boosting && speed > 0;
+}
+
 function stageShotScene(name) {
   started = true;
   hideOverlay();
-  const gasGiant = world.bodies.find((b) => b.kind === 'planet' && b.type === 'gas' && b.ringed)
-    || world.bodies.find((b) => b.kind === 'planet');
   if (name === 'cover') {
-    ship.x = gasGiant.x + 310;
-    ship.y = gasGiant.y + 185;
-    ship.angle = -2.62;
-    ship.vx = -96; ship.vy = -58;
-    ship.fuel = 78; ship.hull = 92; ship.credits = 214; ship.data = 38;
-    keys.thrust = true;
-    ship.thrusting = true;
+    // Boosting north past Port Kelurara: ringed gas giant, volcanic worlds, the
+    // Singing Reef already charted below, scan pulse still expanding.
+    setShip(2340, 3490, -1.31, 215, true);
+    ship.fuel = 72; ship.hull = 94; ship.credits = 326;
+    knowCorridor(1500);
+    knowAround(2200);
+    chartAround(1700);
+    chartBody(world.wonders[1], true);
+    hideBanner();
+    ship.data = 132;
+    scanPulse = { x: ship.x, y: ship.y, range: ship.scannerRange, age: 0.3, duration: 0.9 };
+    seedTrail(ship, 36, true);
+  } else if (name === 'chart') {
+    // The atlas mid-survey: two wonders charted, the journey drawn home, and the
+    // next wonder past the gold ring — a refuel decision, not a straight line.
+    setShip(2280, 3560, -0.6, 0, false);
+    ship.fuel = 74; ship.hull = 91; ship.credits = 412;
+    for (const system of world.systems) {
+      const fromHome = Math.hypot(system.x, system.y);
+      const fromShip = Math.hypot(system.x - ship.x, system.y - ship.y);
+      if (fromHome < 3900 || fromShip < 1900) system.known = true;
+    }
+    knowCorridor(1500);
     for (const body of world.bodies) {
       if (body.kind === 'wonder' || body.kind === 'beacon') continue;
-      if (Math.hypot(body.x - ship.x, body.y - ship.y) < 1500) chartBody(body, true);
-    }
-    world.wonders[0].charted = true;
-    addLogEntry('wonder', world.wonders[0].name, world.wonders[0].note + ' · +40 data');
-    scanPulse = { x: ship.x, y: ship.y, range: ship.scannerRange, age: 0.42, duration: 0.9 };
-    seedTrail(ship, 26);
-  } else if (name === 'chart') {
-    ship.x = 2400; ship.y = -1500; ship.angle = 0.7;
-    ship.fuel = 64; ship.credits = 186; ship.data = 52;
-    for (const system of world.systems) {
-      if (Math.hypot(system.x, system.y) < 3400) system.known = true;
-    }
-    for (const body of world.bodies) {
-      if (Math.hypot(body.x, body.y) < 3400) body.charted = true;
+      const fromHome = Math.hypot(body.x, body.y);
+      const fromShip = Math.hypot(body.x - ship.x, body.y - ship.y);
+      if (fromHome < 3600 && fromShip > 750) body.charted = true;
     }
     world.wonders[0].charted = true;
     world.wonders[1].charted = true;
     world.beacon.charted = false;
+    chartAround(750);
+    ship.data = 88;
+    addLogEntry('station', 'Port Kelurara', 'sold 96 survey data for 154 credits');
+    addLogEntry('system', 'Route plotted', 'The Hollow Crown next — past the gold ring');
     mode = 'chart';
-    addLogEntry('system', 'Route plotted', 'two wonders charted, the rim still dark');
   } else if (name === 'wonder') {
-    const wonder = world.wonders[2];
-    ship.x = wonder.x - 300;
-    ship.y = wonder.y + 120;
-    ship.angle = -0.35;
-    ship.vx = 84; ship.vy = -30;
-    ship.fuel = 57; ship.hull = 88; ship.credits = 243; ship.data = 96;
-    keys.thrust = true;
-    ship.thrusting = true;
-    chartBody(wonder, true);
-    seedTrail(ship, 20);
+    // The third wonder lands: banner up, log full, two ringed giants for company.
+    setShip(-4120, -2200, 0.47, 235, true);
+    ship.fuel = 63; ship.hull = 89; ship.credits = 358;
+    world.wonders[0].charted = true;
+    world.wonders[1].charted = true;
+    knowCorridor(1100);
+    knowAround(2400);
+    chartAround(1500);
+    chartBody(world.wonders[4], true);
+    ship.data = 148;
+    scanPulse = { x: ship.x, y: ship.y, range: ship.scannerRange, age: 0.55, duration: 0.9 };
+    seedTrail(ship, 36, true);
   } else if (name === 'dock') {
-    const station = world.bodies.find((b) => b.kind === 'station');
-    ship.x = station.x - 120;
-    ship.y = station.y + 40;
-    ship.angle = 0.2;
-    ship.fuel = 34; ship.hull = 71; ship.credits = 268; ship.data = 0;
-    chartBody(gasGiant, true);
+    // Docked at Crossing Orilwick after a long leg: data sold, deep scanner fitted,
+    // two wonders in the atlas and the tanks honestly low.
+    const station = world.bodies
+      .filter((b) => b.kind === 'station')
+      .sort((a, b) =>
+        Math.hypot(a.x - 4364, a.y + 612) - Math.hypot(b.x - 4364, b.y + 612))[0];
+    setShip(4260, -540, -0.61, 0, false);
+    ship.fuel = 38; ship.hull = 74; ship.credits = 187;
+    world.wonders[0].charted = true;
+    world.wonders[1].charted = true;
+    knowCorridor(1100);
+    knowAround(2400);
+    chartAround(1600);
+    ship.data = 148;
     openDock(station);
+    buyUpgrade(3);
   }
-  refreshGauges(ship, wondersCharted());
+  refreshHud();
 }
 
 // A frozen engine trail for staged scenes: particles strung behind the ship.
-function seedTrail(ship, count) {
+function seedTrail(ship, count, boost) {
   ship.trail = [];
   for (let i = 0; i < count; i++) {
-    const back = 18 + i * 7;
+    const back = 20 + i * 8;
     ship.trail.push({
-      x: ship.x - Math.cos(ship.angle) * back + (i % 3 - 1) * 2,
-      y: ship.y - Math.sin(ship.angle) * back + (i % 2) * 2 - 1,
+      x: ship.x - Math.cos(ship.angle) * back + (i % 3 - 1) * 2.5,
+      y: ship.y - Math.sin(ship.angle) * back + (i % 2) * 2.5 - 1,
       vx: 0, vy: 0,
       life: 0.55 * (1 - i / count),
-      boost: false,
+      boost: Boolean(boost),
     });
   }
 }
@@ -384,10 +465,10 @@ function beginSurvey() {
   addLogEntry('system', 'Meridian system', 'home port astern, the rim ahead');
   addLogEntry('planet', 'Meridian I', 'ocean world, seas without shores · +14 data');
   ship.data += 14;
-  refreshGauges(ship, wondersCharted());
+  refreshHud();
 }
 
-refreshGauges(ship, 0);
+refreshHud();
 if (SHOT) {
   // One frozen frame at a fixed time: the screenshot is the staged scene, exactly.
   stageShotScene(SHOT);
