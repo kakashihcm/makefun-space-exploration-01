@@ -38,9 +38,9 @@ body {
 #hull-fill { background: linear-gradient(90deg, #3fd68f, #8ff5c0); box-shadow: 0 0 12px rgba(80, 255, 170, .8); }
 .gauge-value { font-size: 14px; font-weight: 700; color: #f4f8ff; min-width: 30px; }
 .gauge-chip {
-  font-size: 13px; font-weight: 600; color: #ffe9b0;
+  font-size: 13.5px; font-weight: 700; color: #ffe9b0;
   background: rgba(20, 32, 64, .72); border: 1px solid rgba(150, 190, 255, .3);
-  padding: 5px 11px; border-radius: 999px;
+  padding: 6px 12px; border-radius: 999px;
 }
 #data-chip { color: #bfe3ff; }
 #wonders-chip { color: #ffd2f2; }
@@ -54,8 +54,9 @@ body {
   pointer-events: none;
 }
 #log-heading { font-size: 11px; font-weight: 800; letter-spacing: 3px; color: #8fd0ff; margin-bottom: 8px; }
+#log-count { float: right; letter-spacing: 1px; color: #7e97c4; font-weight: 700; }
 #log-list { list-style: none; display: flex; flex-direction: column; gap: 7px; }
-#log-list li { font-size: 12.5px; line-height: 1.35; color: #c9dcff; }
+#log-list li { font-size: 13px; line-height: 1.35; color: #c9dcff; }
 #log-list li b { color: #ffffff; }
 #log-list li .tag {
   display: inline-block; font-size: 9.5px; font-weight: 800; letter-spacing: 1px;
@@ -83,14 +84,15 @@ body {
 .hidden { display: none !important; }
 
 #dock-panel {
-  position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: 44px; transform: translateX(-50%);
   width: 520px; padding: 16px 22px 12px;
   background: rgba(7, 18, 38, .92);
   border: 1px solid rgba(120, 220, 255, .45); border-radius: 16px;
   box-shadow: 0 0 40px rgba(60, 180, 255, .35);
 }
 #dock-heading { font-size: 11px; font-weight: 800; letter-spacing: 4px; color: #8fe8ff; }
-#dock-place { font-size: 24px; font-weight: 800; color: #ffffff; margin: 2px 0 10px; }
+#dock-place { font-size: 24px; font-weight: 800; color: #ffffff; margin: 2px 0 2px; }
+#dock-services { font-size: 12px; color: #8ba6d6; margin-bottom: 8px; letter-spacing: .4px; }
 .dock-row {
   display: flex; justify-content: space-between; align-items: baseline;
   font-size: 14px; padding: 6px 2px; border-top: 1px solid rgba(140, 180, 255, .16);
@@ -99,6 +101,8 @@ body {
 .dock-row .what small { display: block; font-size: 11.5px; color: #8ba6d6; }
 .dock-row .price { font-weight: 700; color: #ffe9b0; white-space: nowrap; }
 .dock-row.cannot .price { color: #ff9d9d; }
+.dock-row.fitted .price { color: #7dffb0; }
+.dock-row.fitted .what small { color: #7dffb0; }
 #dock-hint { margin-top: 9px; font-size: 11.5px; color: #7e97c4; text-align: center; letter-spacing: 1px; }
 
 #help-bar {
